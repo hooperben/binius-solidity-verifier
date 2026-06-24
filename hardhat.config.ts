@@ -25,6 +25,9 @@ export default defineConfig({
   solidity: {
     version: "0.8.28",
     settings: {
+      // viaIR is required by the SHA-256 compression core (libraries/SHA256.sol):
+      // its 64-round loop holds more than 16 live stack slots otherwise.
+      viaIR: true,
       optimizer: { enabled: true, runs: 100 },
     },
   },
