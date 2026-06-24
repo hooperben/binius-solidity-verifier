@@ -1,0 +1,12 @@
+node_modules
+dist
+
+# Hardhat
+cache
+artifacts
+# TypeChain bindings — regenerated on every `hardhat compile`
+types/
+
+# Env
+.env
+.env.local

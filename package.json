@@ -1,0 +1,27 @@
+{
+  "name": "binius-solidity-verifier",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Hardhat v3 EVM testing environment for a binius solidity verifier",
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "test:gas": "hardhat test --gas-stats"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.1.0"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.1",
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.10.2",
+    "chai": "^5.3.3",
+    "dotenv": "^16.5.0",
+    "ethers": "^6.16.0",
+    "hardhat": "^3.1.2",
+    "mocha": "^11.7.5",
+    "typescript": "~5.8.3"
+  }
+}
