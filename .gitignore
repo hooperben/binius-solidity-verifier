@@ -10,3 +10,6 @@ types/
 # Env
 .env
 .env.local
+
+
+notes/

@@ -14,6 +14,9 @@ struct VerificationKey {
     uint32 logCodeLen; // logWitnessElems + logInvRate (Merkle path length)
     uint32 friArity; // constant FRI folding arity
     uint32 nTestQueries; // calculate_n_test_queries(96, logInvRate)
+    // Derived round counts used to drive the phase consumers.
+    uint32 logNAnd; // log2(padded BitAnd constraint count) — BitAnd sumcheck rounds
+    uint32 logWordCount; // max(log2_ceil(committed_total_len), LOG_WORDS_PER_ELEM)
 }
 
 /// @notice A Binius64 proof. In practice this is just the raw `VerifierTranscript`

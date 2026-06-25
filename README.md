@@ -8,16 +8,55 @@ A Hardhat project building an EVM verifier for **Binius64** proofs.
 - **`contracts/`** — the verifier contracts + primitive libraries.
 - **`test/`** — Hardhat (mocha + ethers) tests.
 
-> **Status: scaffold under construction.** The contracts compile and lay out
-> every verification phase, but the protocol phases (`_verifyIntMulReduction`,
-> `_verifyBitAndReduction`, `_verifyShiftReduction`, `_verifyRingSwitch`,
-> `_verifyPcsOpening`) still `revert` (unimplemented). We fill in and test one
-> phase at a time. **Do not deploy.**
+> **Two verifiers live here:**
+>
+> 1. **Direct constraint-system verifier** (`contracts/direct/`) — **working,
+>    end-to-end.** A faithful port of binius's `verify_constraints`. It re-checks
+>    a full keccak256 witness on the EVM and is tested against vectors generated
+>    from the real binius keccak circuit (see below). NOT succinct or ZK — the
+>    "proof" is the entire witness vector — but it is a correct, runnable
+>    on-chain keccak pre-image check.
+> 2. **Succinct BaseFold/FRI verifier** (`contracts/BiniusVerifier.sol`) — the
+>    `solidity-verifier/` scaffold; protocol phases still `revert`. **Do not
+>    deploy.** See the note on the reference below.
 
-This is derived from the `solidity-verifier/` scaffold in
+Derived from the `solidity-verifier/` scaffold in
 [`pampalodotcom/binius-poseidon2`](https://github.com/pampalodotcom/binius-poseidon2),
-which also vendors the Rust reference (`third_party/binius64`, crate
-`binius-core`) used to generate conformance vectors.
+which vendors `third_party/binius64`.
+
+> **Important — where the proof system lives.** The vendored `third_party/binius64`
+> (in `binius-poseidon2`) has only the circuit frontend, circuit library (incl.
+> keccak), core datatypes, and the **direct** witness checker `verify_constraints`
+> — **no** succinct/ZK proof system. The full prover + (ZK) verifier lives in the
+> upstream repo [`binius-zk/binius64`](https://github.com/binius-zk/binius64)
+> (rust 1.95). The direct verifier here is built against the vendored checker;
+> the succinct/ZK verifier targets upstream.
+
+## Zero-knowledge proving (working, off-chain)
+
+Binius64 **is** a zero-knowledge proof system: the CLI `--zk` flag selects
+`ZKProver`/`ZKVerifier`, and a ZK proof reveals only the public inputs while
+hiding the private witness. [`tools/preimage_zk.rs`](tools/README.md) proves a
+**keccak256 pre-image in zero-knowledge** — message + length are *private*
+witness, only the digest is public — and:
+
+- generates a ZK proof (~378 KiB), **verified from the digest alone** (the
+  verifier never sees the pre-image),
+- rejects a tampered digest (sound).
+
+Artifacts are saved in [`test/vectors/zk/`](test/vectors/zk/) as groundwork for an
+on-chain witness-hiding verifier.
+
+> **What hides the witness:** ZK mode hides wires created with `add_witness()`;
+> `add_inout()` wires are public. The stock keccak example marks the message as
+> *public* `inout` — so hiding the pre-image requires building the circuit with
+> the message as private witness (as `preimage_zk.rs` does).
+
+**On-chain ZK is the next port.** The off-chain verifier's phases —
+IntMul Reduction → BitAnd Reduction → Shift Reduction → Public Input →
+PCS Opening — are exactly what `BiniusVerifier.sol` stubs. Making `verify()`
+accept a ZK proof against only the public digest is the path to an on-chain
+witness-hiding verifier.
 
 ## Layout
 
@@ -26,16 +65,23 @@ binius-solidity-verifier/
 ├── VERIFIER_PLAN.md
 ├── hardhat.config.ts            # solc 0.8.28, viaIR + optimizer
 ├── contracts/
-│   ├── IBiniusVerifier.sol      # external interface
+│   ├── direct/
+│   │   └── DirectConstraintVerifier.sol  # port of verify_constraints (WORKING)
+│   ├── IBiniusVerifier.sol      # external interface (succinct)
 │   ├── BiniusVerifier.sol       # verify() with the 9 phases mapped/stubbed
 │   ├── Types.sol                # VerificationKey + Proof structs
 │   ├── libraries/
+│   │   ├── Word.sol             # Binius64 u64 shift/rotate semantics (8 variants)
 │   │   ├── GF128.sol            # GF(2^128) GHASH-field arithmetic (add/mul/inv)
 │   │   ├── SHA256.sol           # raw SHA-256 block compression (64-round core)
 │   │   ├── Transcript.sol       # SHA-256 Fiat–Shamir challenger
 │   │   └── MerkleVerify.sol     # SHA-256 Merkle path (leaf=precompile, inner=SHA256.compress)
 │   └── harnesses/Harnesses.sol  # test-only wrappers around the internal libs
-└── test/                        # sha256 / gf128 / merkle / transcript suites
+├── tools/gen_vector.rs          # Rust: build keccak circuit -> JSON vector (see tools/README.md)
+└── test/
+    ├── direct-keccak.test.ts    # END-TO-END keccak256 pre-image verification
+    ├── vectors/                 # generated keccak constraint-system fixtures
+    └── word / gf128 / sha256 / merkle / transcript suites
 ```
 
 ## Build & test
@@ -46,7 +92,23 @@ pnpm compile
 pnpm test
 ```
 
-## Phase status
+## Direct verifier — end-to-end (working)
+
+`contracts/direct/DirectConstraintVerifier.sol` ports
+`binius_core::verify::verify_constraints` and its `Word` shift semantics
+(`contracts/libraries/Word.sol`, all 8 shift variants). The test
+`test/direct-keccak.test.ts` loads a constraint system + witness generated from
+the real binius keccak circuit (1697 AND constraints, ~14k terms for a one-block
+message) and, on the EVM:
+
+- verifies the valid witness (`verify(...) == true`),
+- confirms the digest embedded in the verified witness equals the EVM's own
+  `keccak256(message)` — the pre-image binding,
+- rejects a tampered digest and a tampered witness word.
+
+Run `pnpm test`; vectors are regenerated via [`tools/`](tools/README.md).
+
+## Succinct verifier — phase status
 
 - **Phase A — primitives.**
   - `SHA256.compress` — **implemented + tested.** The 64-round block-compression

@@ -62,10 +62,51 @@ library MerkleVerify {
         return node == root;
     }
 
+    /// `CUSTOM_IV` as the SHA-256 chaining state, with each 32-bit word
+    /// byte-reversed. Binius's `Sha256Compression` loads the IV via `must_cast`
+    /// ([u8;32]→[u32;8], native little-endian) and writes the output back the same
+    /// way, whereas our `SHA256.compress` uses standard big-endian word order. So
+    /// for the inner-node compression we feed the per-word-byte-swapped IV and
+    /// swap the output words back. (The message block left||right is big-endian in
+    /// both — standard `compress256` — so it needs no swap.)
+    bytes32 private constant CUSTOM_IV_STATE =
+        0x16684ff553a717d21d4154c8574f1b56a37e524ef12dfd416303f9323754018c;
+
     /// @notice 2-to-1 inner-node compression: a single custom-IV SHA-256 block
-    ///         compression over `left || right`, no length padding.
-    /// @dev block = left || right (64 bytes); state = CUSTOM_IV; one compress256.
+    ///         compression over `left || right`, no length padding
+    ///         (`Sha256Compression`), byte-exact with the upstream little-endian
+    ///         word mapping.
     function hashInner(bytes32 left, bytes32 right) internal pure returns (bytes32) {
-        return SHA256.compress(CUSTOM_IV, left, right);
+        return _swapWords(SHA256.compress(CUSTOM_IV_STATE, left, right));
+    }
+
+    /// Reverse the bytes within each of the eight 32-bit words of `x`.
+    function _swapWords(bytes32 x) private pure returns (bytes32) {
+        uint256 v = uint256(x);
+        uint256 out = 0;
+        for (uint256 i = 0; i < 8; i++) {
+            uint256 shift = 224 - 32 * i;
+            uint32 w = uint32(v >> shift);
+            uint32 s = ((w & 0xff) << 24) | ((w & 0xff00) << 8) | ((w & 0xff0000) >> 8)
+                | ((w >> 24) & 0xff);
+            out |= uint256(s) << shift;
+        }
+        return bytes32(out);
+    }
+
+    /// @notice Fold a full bottom-up layer of `nodes` (power-of-two length) into
+    ///         the Merkle root by repeated 2-to-1 `hashInner` compression — the
+    ///         `fold_digests_vector_inplace` operation. Mutates `nodes`.
+    function computeRoot(bytes32[] memory nodes) internal pure returns (bytes32) {
+        uint256 n = nodes.length;
+        require(n > 0 && (n & (n - 1)) == 0, "MerkleVerify: layer not power of two");
+        while (n > 1) {
+            uint256 half = n >> 1;
+            for (uint256 i = 0; i < half; i++) {
+                nodes[i] = hashInner(nodes[2 * i], nodes[2 * i + 1]);
+            }
+            n = half;
+        }
+        return nodes[0];
     }
 }
