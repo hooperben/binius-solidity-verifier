@@ -29,15 +29,26 @@ library Transcript {
         uint256 index; // read position into `buffer` (0..32)
         bool sampling; // true = in sampler mode
         uint256 pos; // read cursor into the proof byte tape
+        uint256[] rec; // optional op-order value log (readScalar + sampleScalar)
+        uint256 recN; // valid entries in `rec` (0-capacity rec = recording off)
     }
 
     function init() internal pure returns (State memory s) {
         bytes32 seed = sha256(""); // sha256 of empty input
-        s.acc = new bytes(ACC_CAP);
+        s.acc = new bytes(ACC_CAP + 32); // +32: word-copy overshoot slack
         _absorb(s, abi.encodePacked(seed)); // hasher.update(seed)
         s.buffer = seed;
         s.index = 0;
         s.sampling = true;
+    }
+
+    /// Enable op-order value recording: every subsequent `readScalar` and
+    /// `sampleScalar` value is appended to `rec` in call order — exactly the
+    /// wrapped verifier's inout-wire allocation order (recv_one → inout;
+    /// sample → inout). Used to reconstruct the outer public vector.
+    function startRecording(State memory s, uint256 cap) internal pure {
+        s.rec = new uint256[](cap);
+        s.recN = 0;
     }
 
     // --- observe ---
@@ -73,9 +84,18 @@ library Transcript {
 
     /// Sample one GF(2^128) challenge (16 little-endian bytes → low 128 bits).
     function sampleScalar(State memory s) internal pure returns (uint256 v) {
-        bytes memory b = sample(s, 16);
-        for (uint256 i = 0; i < 16; i++) {
-            v |= uint256(uint8(b[i])) << (8 * i);
+        if (s.sampling && s.index + 16 <= 32) {
+            // Fast path: 16 contiguous bytes available in the squeeze buffer.
+            v = _rev16((uint256(s.buffer) >> (8 * (16 - s.index))) & ((uint256(1) << 128) - 1));
+            s.index += 16;
+        } else {
+            bytes memory b = sample(s, 16);
+            for (uint256 i = 0; i < 16; i++) {
+                v |= uint256(uint8(b[i])) << (8 * i);
+            }
+        }
+        if (s.rec.length != 0) {
+            s.rec[s.recN++] = v;
         }
     }
 
@@ -94,10 +114,34 @@ library Transcript {
     function readScalar(State memory s, bytes calldata proof) internal pure returns (uint256 v) {
         bytes calldata chunk = proof[s.pos:s.pos + 16];
         observe(s, chunk);
-        for (uint256 i = 0; i < 16; i++) {
-            v |= uint256(uint8(chunk[i])) << (8 * i);
+        assembly ("memory-safe") {
+            v := shr(128, calldataload(chunk.offset))
         }
+        v = _rev16(v);
         s.pos += 16;
+        if (s.rec.length != 0) {
+            s.rec[s.recN++] = v;
+        }
+    }
+
+    /// Reverse the byte order of a 16-byte value (BE↔LE for B128 parsing).
+    function _rev16(uint256 x) private pure returns (uint256 v) {
+        assembly ("memory-safe") {
+            // swap bytes pairwise, then 2-, 4-, 8-byte blocks (16-byte lanes).
+            v := or(
+                and(shr(8, x), 0x00ff00ff00ff00ff00ff00ff00ff00ff),
+                and(shl(8, x), 0xff00ff00ff00ff00ff00ff00ff00ff00)
+            )
+            v := or(
+                and(shr(16, v), 0x0000ffff0000ffff0000ffff0000ffff),
+                and(shl(16, v), 0xffff0000ffff0000ffff0000ffff0000)
+            )
+            v := or(
+                and(shr(32, v), 0x00000000ffffffff00000000ffffffff),
+                and(shl(32, v), 0xffffffff00000000ffffffff00000000)
+            )
+            v := or(shr(64, v), and(shl(64, v), 0xffffffffffffffff0000000000000000))
+        }
     }
 
     function readScalars(State memory s, bytes calldata proof, uint256 n)
@@ -123,11 +167,12 @@ library Transcript {
     // --- proof tape: decommitment reads (no observe) ---
 
     function decReadScalar(State memory s, bytes calldata proof) internal pure returns (uint256 v) {
-        bytes calldata chunk = proof[s.pos:s.pos + 16];
-        for (uint256 i = 0; i < 16; i++) {
-            v |= uint256(uint8(chunk[i])) << (8 * i);
+        uint256 pos = s.pos;
+        assembly ("memory-safe") {
+            v := shr(128, calldataload(add(proof.offset, pos)))
         }
-        s.pos += 16;
+        v = _rev16(v);
+        s.pos = pos + 16;
     }
 
     function decReadDigest(State memory s, bytes calldata proof) internal pure returns (bytes32 d) {
@@ -144,30 +189,59 @@ library Transcript {
         s.pos += n;
     }
 
+    /// Return the next `n` bytes as a calldata slice and advance the cursor (no
+    /// observe). Used for decommitment reads that need both the raw bytes (for a
+    /// Merkle leaf hash) and their parsed field values.
+    function decReadRaw(State memory s, bytes calldata proof, uint256 n)
+        internal
+        pure
+        returns (bytes calldata chunk)
+    {
+        chunk = proof[s.pos:s.pos + n];
+        s.pos += n;
+    }
+
+    /// Parse 16 little-endian bytes at `off` within `b` as a B128 field value.
+    function le16(bytes calldata b, uint256 off) internal pure returns (uint256 v) {
+        assembly ("memory-safe") {
+            v := shr(128, calldataload(add(b.offset, off)))
+        }
+        v = _rev16(v);
+    }
+
     // --- internal ---
 
-    /// Append `data` into the scratch buffer in place (no realloc).
+    /// Append `data` into the scratch buffer in place (word-copy; the buffer has
+    /// 32 bytes of slack past ACC_CAP so trailing-word overshoot is harmless — only
+    /// `acc[0..len]` is ever hashed and later absorbs overwrite the tail).
     function _absorb(State memory s, bytes memory data) private pure {
         bytes memory acc = s.acc;
         uint256 len = s.len;
         uint256 m = data.length;
-        for (uint256 i = 0; i < m; i++) {
-            acc[len + i] = data[i];
+        assembly ("memory-safe") {
+            let src := add(data, 32)
+            let dst := add(add(acc, 32), len)
+            for { let i := 0 } lt(i, m) { i := add(i, 32) } {
+                mstore(add(dst, i), mload(add(src, i)))
+            }
         }
         s.len = len + m;
     }
 
     /// Squeeze refill: `digest = sha256(acc[0..len])`, then feed-forward (reset and
-    /// absorb the digest). Copies the live region into a right-sized temp so the
-    /// pure `sha256` builtin (precompile) hashes exactly `len` bytes.
+    /// absorb the digest). Zero-copy: the scratch buffer's length word is temporarily
+    /// set to `len` so the `sha256` builtin hashes exactly the live region, then
+    /// restored.
     function _fill(State memory s) private pure {
         uint256 len = s.len;
-        bytes memory m = new bytes(len);
         bytes memory acc = s.acc;
-        for (uint256 i = 0; i < len; i++) {
-            m[i] = acc[i];
+        assembly ("memory-safe") {
+            mstore(acc, len)
         }
-        bytes32 digest = sha256(m);
+        bytes32 digest = sha256(acc);
+        assembly ("memory-safe") {
+            mstore(acc, add(ACC_CAP, 32))
+        }
         s.len = 0;
         _absorb(s, abi.encodePacked(digest));
         s.buffer = digest;

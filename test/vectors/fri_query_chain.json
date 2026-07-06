@@ -1,0 +1,42 @@
+{
+  "_comment": "Full FRI query-0 chain from ONE keccak --zk run (randomized per run; all values self-consistent). claim_0 -> fold0 -> fold1 -> terminal, threaded with claim-consistency at each hop.",
+  "gamma": "0x33510966161a598bf140de2dd6f01c58",
+  "outer": [
+    "0x1c3ef6504bfa5470eb02c93b4f980f4b",
+    "0xaf51de31b1086582d7c49d734cb043a9"
+  ],
+  "cosets": [
+    "0x482b18593abafed4ce06cd0da41d86a0", "0xbfaea86ffbe1c74ea97ee59fdbc535b3",
+    "0x62f4783d3393fdc5fa74202d35305d53", "0xf613254865cff388dee4f9ea86f42200",
+    "0x4e2fa85e7e71e2bb37234c9d65687c88", "0xff7db1907c6f0953ba4a93042b915ab9",
+    "0x97c5304f405862c61dcd5e6e5bd15050", "0xb8cfbc42f7f8344a5560a9abdd9e5ba5"
+  ],
+  "claim0": "0x2ae858bf3f20f914d8fa722e6961fcae",
+  "index": 88210,
+  "fold0": [
+    "0x2186e03ff92b968f61db5504c0a899ec", "0x6492343bf1f355ad96e32cc17097589d",
+    "0x2ae858bf3f20f914d8fa722e6961fcae", "0x929807776ac3dceb08c0f79a7d23599c",
+    "0x172b35721ea4a5bcc14a9e4b9448b22b", "0x4f1c71f5f19abce14034a37ff9025013",
+    "0xb136e67ca3890578475f3354575b5095", "0x3ff23f78f8c0521310f65e609e0b68e5"
+  ],
+  "fold0Chals": [
+    "0xc32f30a2470e2c0a0a8ba647a4d06534",
+    "0x8821f319af020f5387cba78e48a3de59",
+    "0x4d453245008716d143385842ecdec8bf"
+  ],
+  "claim1": "0x7b155bc7fe555b555bf115f2871f8f07",
+  "fold1": [
+    "0x1f1448a0ff4203ab99720ff5d290b16b", "0x79d8e3882f771570afde601f8fa0db0c",
+    "0x7b155bc7fe555b555bf115f2871f8f07", "0xfd4ce0c8390268f5b78778b56dc6d68d",
+    "0x742c32de542dc31dce60086ad9007cfd", "0xaff53190a9128fdd1fd38e3faa52b593",
+    "0x6d80b4d531942bc6a7cb21896a8d7c80", "0xfc9c872ecd3317d27e5210df6a35abdf"
+  ],
+  "fold1Chals": [
+    "0x0727575f0fecb68d266e97de02b9decd",
+    "0x7ca3cfe9aeea3d935290e1d6ab8a0a49",
+    "0x394991e40efe4495e5f3a16c97660f57"
+  ],
+  "claim2": "0x1b5d790ff25ce3a01722efbaab42643b",
+  "termIndex": 1378,
+  "termCwVal": "0x1b5d790ff25ce3a01722efbaab42643b"
+}

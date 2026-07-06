@@ -53,14 +53,80 @@ library GF128 {
         return p & MASK128;
     }
 
-    /// @notice Field multiplication.
-    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+    /// @notice Field multiplication — 4-bit-windowed carryless multiply + GHASH fold.
+    /// @dev ~10× cheaper than the bit-serial reference (`reduce(clmul(a,b))`), which is
+    ///      kept below for conformance cross-checks. Scratch table T[j] = a·j (carryless,
+    ///      j < 16) lives past the free-memory pointer for the duration of the block.
+    ///      Product accumulates top-nibble-first (r ≤ 255 bits, never overflows); the
+    ///      256→128 reduction folds hi·(x^7+x^2+x+1) twice (second fold ≤ 13 bits).
+    function mul(uint256 a, uint256 b) internal pure returns (uint256 r) {
+        assembly ("memory-safe") {
+            let M := 0xffffffffffffffffffffffffffffffff
+            a := and(a, M)
+            b := and(b, M)
+            let fmp := mload(0x40)
+            // T[0..15]: carryless multiples of a.
+            mstore(fmp, 0)
+            mstore(add(fmp, 0x20), a)
+            let t2 := shl(1, a)
+            mstore(add(fmp, 0x40), t2)
+            mstore(add(fmp, 0x60), xor(t2, a))
+            let t4 := shl(2, a)
+            mstore(add(fmp, 0x80), t4)
+            mstore(add(fmp, 0xa0), xor(t4, a))
+            mstore(add(fmp, 0xc0), xor(t4, t2))
+            mstore(add(fmp, 0xe0), xor(t4, xor(t2, a)))
+            let t8 := shl(3, a)
+            mstore(add(fmp, 0x100), t8)
+            mstore(add(fmp, 0x120), xor(t8, a))
+            mstore(add(fmp, 0x140), xor(t8, t2))
+            mstore(add(fmp, 0x160), xor(t8, xor(t2, a)))
+            mstore(add(fmp, 0x180), xor(t8, t4))
+            mstore(add(fmp, 0x1a0), xor(t8, xor(t4, a)))
+            mstore(add(fmp, 0x1c0), xor(t8, xor(t4, t2)))
+            mstore(add(fmp, 0x1e0), xor(t8, xor(t4, xor(t2, a))))
+            // Schoolbook over b's nibbles, top-down: r = Σ T[nib_j] << 4j.
+            let acc := 0
+            for { let sh := 124 } true {} {
+                acc := xor(shl(4, acc), mload(add(fmp, shl(5, and(shr(sh, b), 0xf)))))
+                if iszero(sh) { break }
+                sh := sub(sh, 4)
+            }
+            // Reduce mod x^128 + x^7 + x^2 + x + 1.
+            let hi := shr(128, acc)
+            let lo := and(acc, M)
+            let f := xor(xor(hi, shl(1, hi)), xor(shl(2, hi), shl(7, hi)))
+            let f2 := shr(128, f)
+            r := xor(xor(lo, and(f, M)), xor(xor(f2, shl(1, f2)), xor(shl(2, f2), shl(7, f2))))
+        }
+    }
+
+    /// @notice Reference field multiplication (bit-serial) — kept for conformance
+    ///         cross-checks against the optimized `mul`.
+    function mulRef(uint256 a, uint256 b) internal pure returns (uint256) {
         return reduce(clmul(a, b));
     }
 
     /// @notice Field squaring (`mul(a, a)`; could use bit-spreading for speed).
     function sqr(uint256 a) internal pure returns (uint256) {
         return mul(a, a);
+    }
+
+    /// @notice Line extrapolation: the line through (0,x0) and (1,x1) at `z`.
+    ///         `x0 + (x1 - x0)·z`; in GF(2^k) subtraction is XOR (`add`).
+    ///         (upstream math::line::extrapolate_line)
+    function extrapolateLine(uint256 x0, uint256 x1, uint256 z) internal pure returns (uint256) {
+        return add(x0, mul(add(x1, x0), z));
+    }
+
+    /// @notice One inverse-additive-NTT butterfly + line extrapolation at challenge `r`,
+    ///         the FRI fold of a pair (upstream fri::fold::fold_pair). `t` is the NTT
+    ///         twiddle for this (round, index). Returns the folded value.
+    ///         v' = v + u; u' = u + v'·t; result = extrapolateLine(u', v', r).
+    function foldPair(uint256 u, uint256 v, uint256 t, uint256 r) internal pure returns (uint256) {
+        uint256 v2 = add(v, u);
+        uint256 u2 = add(u, mul(v2, t));
+        return extrapolateLine(u2, v2, r);
     }
 
     /// @notice Multiplicative inverse via Fermat: `a^(2^128 - 2)`.

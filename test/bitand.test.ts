@@ -5,15 +5,15 @@ import { expect } from "chai";
 import { network } from "hardhat";
 
 // D (consumption): BitAnd reduction consumption. Validated against the
-// ground-truth challenge log: the 48 challenges (28 IntMul + 20 BitAnd) must
+// ground-truth challenge log: the 54 challenges (28 IntMul + 20 BitAnd) must
 // match indices [0..48], and the proof cursor must advance by the BitAnd reads.
 
 describe("BitAnd reduction consumption (D)", () => {
-  it("samples 48 challenges (IntMul+BitAnd) matching the real verifier", async () => {
+  it("samples 54 challenges (IntMul+BitAnd) matching the real verifier", async () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const nz = JSON.parse(readFileSync(resolve(here, "vectors/nonzk.json"), "utf8"));
+    const nz = JSON.parse(readFileSync(resolve(here, "vectors/nonzk_fresh.json"), "utf8"));
     const cj = JSON.parse(
-      readFileSync(resolve(here, "vectors/nonzk_challenges.json"), "utf8"),
+      readFileSync(resolve(here, "vectors/nonzk_challenges_fresh.json"), "utf8"),
     );
 
     const logNAnd = 11; // n_and 1697 → padded 2048 = 2^11
@@ -27,8 +27,8 @@ describe("BitAnd reduction consumption (D)", () => {
       logNAnd,
     );
 
-    expect(chals.length).to.equal(48);
-    for (let i = 0; i < 48; i++) {
+    expect(chals.length).to.equal(54);
+    for (let i = 0; i < 54; i++) {
       expect(chals[i]).to.equal(BigInt(cj.challenges[i]), `challenge ${i}`);
     }
 

@@ -4,16 +4,16 @@ import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import { network } from "hardhat";
 
-// F (consumption): Ring-switch + public-input batching. 81 challenges
+// F (consumption): Ring-switch + public-input batching. 87 challenges
 // (28+20+25+8) must match the ground-truth log [0..81], cursor advanced by the
 // 128-element s_hat_v read.
 
 describe("Ring-switch consumption (F)", () => {
-  it("samples 81 challenges through ring-switch matching the real verifier", async () => {
+  it("samples 87 challenges through ring-switch matching the real verifier", async () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const nz = JSON.parse(readFileSync(resolve(here, "vectors/nonzk.json"), "utf8"));
+    const nz = JSON.parse(readFileSync(resolve(here, "vectors/nonzk_fresh.json"), "utf8"));
     const cj = JSON.parse(
-      readFileSync(resolve(here, "vectors/nonzk_challenges.json"), "utf8"),
+      readFileSync(resolve(here, "vectors/nonzk_challenges_fresh.json"), "utf8"),
     );
 
     const logNAnd = 11;
@@ -30,8 +30,8 @@ describe("Ring-switch consumption (F)", () => {
       logWordCount,
     );
 
-    expect(chals.length).to.equal(81);
-    for (let i = 0; i < 81; i++) {
+    expect(chals.length).to.equal(87);
+    for (let i = 0; i < 87; i++) {
       expect(chals[i]).to.equal(BigInt(cj.challenges[i]), `challenge ${i}`);
     }
 

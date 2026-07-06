@@ -27,6 +27,7 @@ describe("BiniusVerifier.verify() — full proof walk (contract-level)", () => {
       nTestQueries: 0,
       logNAnd: 11, // n_and 1697 → padded 2048
       logWordCount,
+      logMul: 0, // ZK-only; unused by the non-ZK verify()
     };
 
     const { ethers } = await network.getOrCreate("default");

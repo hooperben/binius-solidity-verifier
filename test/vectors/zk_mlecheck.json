@@ -1,0 +1,24 @@
+{
+  "_comment": "ZK combined-FRI Phase-B mlecheck sumcheck reduction, from one keccak --zk run (BINIUS_LOG_MLE). sum starts at eval_claim; each round: sum = reduceMle(sum, alpha, [coeff], chal). final_sumcheck_value == final_fri_value (the Phase-B assert in basefold_channel.rs:272).",
+  "evalClaim": "0xf053e2a510c76e539ab3ff9e3accec83",
+  "rounds": [
+    { "coeff": "0xa8d4e541f8c9d6d66d7c5c0768e4754a", "alpha": "0x6e3932d9c2f7c018a99cfe2d3dad96dc", "chal": "0xf8ac9777c277516e70dd9243dec07c11", "sum": "0xcf15be1fc311e1262e84ca0a45f90051" },
+    { "coeff": "0x0f834652e8bdc8d91fe2d0b94a0a7ca2", "alpha": "0xebe60dc1e810e00698eb9689c9dbbfe4", "chal": "0x29c627cd1a9109f0702e8a3d9e9672bd", "sum": "0x0aa6941a3c558d8d9e2c900ac069bf5b" },
+    { "coeff": "0xd710a8d72dba75d58877400b157bbe92", "alpha": "0x3cd193ff56061647e49ace82ef4e3e23", "chal": "0x424827fb7da308005f82776439be5bad", "sum": "0x470a642e9a72b59acb3ceb5271cacca4" },
+    { "coeff": "0x8bfc9164f476a14f0e65d763300974a8", "alpha": "0x916ae0977abb52de68c0298c2fc8e6b7", "chal": "0xe01e6a6e9d848dc86d7c0fdd9b99cce5", "sum": "0x640e51e98b6f0d902fea4e86fa0df404" },
+    { "coeff": "0x8fb7c59f1708e3ea8ab3d7f5f06f3ef4", "alpha": "0x586bc019dfaf774a4bf26b5a0868094c", "chal": "0x3dfa87fc48b89b702cc9c29c4f9627e4", "sum": "0xa270fa15246a153e736392a2bc444021" },
+    { "coeff": "0x8f44fad89e1d08c031d9cb13d135021e", "alpha": "0x3d1e61c77fac66d8acfb24d7f08f8a2a", "chal": "0x0e8b1cd469fcc9dfd3ccbc72ebe8a214", "sum": "0x3c514be245fea18cf7c759a8d849afbd" },
+    { "coeff": "0x4af924a0ce68aec03772a81977fd66e8", "alpha": "0xd0e4fc5fd654455ada5765246de2ac38", "chal": "0xbf5c841e506f65d3d0f81d9c22b36276", "sum": "0x478a5459cd3769200580aba94cc0cae1" },
+    { "coeff": "0xd4360dd02bb63637817da961d32ab62a", "alpha": "0x21a6759b40aed31d9f9cb108ec465270", "chal": "0x2004f7ef6dcc91d993615e2564713805", "sum": "0x9d300b5a16017b1f67c9fcbe2a37afb0" },
+    { "coeff": "0xa2b6233a6b3e984fca7020fde356e14a", "alpha": "0x1ae25cdb912689770cdeb3063ad52483", "chal": "0x5e7402fdb8935b309b8767ba306b9a01", "sum": "0x82cc7cc1f63ac14355ffe94110859e82" },
+    { "coeff": "0x2525482d4248024ab40ecc6d8b8a9c53", "alpha": "0x7212a39e0fa77f591cfa3f4e01c4f742", "chal": "0xad06c6ed0e38df60356fc41528c8f4ad", "sum": "0x641e261183468c9b2889012e05e706ba" },
+    { "coeff": "0x3734e917cf1b7d840a23cecb307a7c6f", "alpha": "0x7f1bdf41cf2410114c0ca05d4ad69861", "chal": "0xb8c665fa42df8c3cbb578c267abdf7ce", "sum": "0xd73b4b6ad86746a34c817576ea9e1065" },
+    { "coeff": "0xf1388ebc7dc90720f2521be564875ace", "alpha": "0x9192ba6395775355a9aedaf8cf0b70c7", "chal": "0x673c6869d877df0fc9372994798909a8", "sum": "0xa7be57155f743f681d05d50ef72b1de1" },
+    { "coeff": "0x056201264b72cb50a8b3ad1110e41119", "alpha": "0xf76aa76ebc77925815df15cf49ef5d43", "chal": "0x503febe862d6e0eaa2caa6a19e06c035", "sum": "0xcefd9b388524f683e1b3a924f967ba38" },
+    { "coeff": "0x74afa191afcec65c38b603f00fed5a46", "alpha": "0x3122a5ab88ce357cc9383dc0c68d5b14", "chal": "0x2534445fefb4731231ae4a9e96628731", "sum": "0x934d14230705992b3a7ea1f6965f9b7d" },
+    { "coeff": "0xe9f9c39d18268a45af1b569db5009937", "alpha": "0xcc186ccca498d665203180377045d79e", "chal": "0x30f56f19f7e865a3d8243d6ec7e2f6cd", "sum": "0x33297ee98f1f0fd4908837752a6a10b2" },
+    { "coeff": "0xa3c4922ea4ad3defee9b29bb20d16361", "alpha": "0xa206e2e2ea47730e0cf0fb82b100d645", "chal": "0x6391aece5f13ee141b37028be7eb51db", "sum": "0x4eff91ef04a25ad729c057ae45f165a7" }
+  ],
+  "finalSumcheckValue": "0x4eff91ef04a25ad729c057ae45f165a7",
+  "finalFriValue": "0x4eff91ef04a25ad729c057ae45f165a7"
+}

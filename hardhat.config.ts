@@ -32,15 +32,31 @@ export default defineConfig({
     },
   },
 
-  // Opt-in live network — only registered when RPC_URL is set in .env.
-  // The default in-process Hardhat network handles `compile` and `test`.
-  networks: RPC_URL
-    ? {
-        custom: {
-          type: "http",
-          url: RPC_URL,
-          accounts,
-        },
-      }
-    : {},
+  networks: {
+    // The in-process test network. We disable the EIP-7825 per-transaction gas
+    // cap (2^24, default from the Osaka hardfork) and raise the block gas limit so
+    // the (deliberately expensive, correctness-first) verifier can run under
+    // `eth_call` in tests. Gas optimization comes later.
+    default: {
+      type: "edr-simulated",
+      transactionGasCap: false,
+      // Big enough for the Phase-A assert harness (~365k bit-serial GF128 muls:
+      // eq tensors + the private/public wiring-MLE segments) before the GF128
+      // limb-mul gas optimization lands.
+      blockGasLimit: 30_000_000_000,
+      // Correctness-first test harnesses (e.g. ZkFriHarness) bundle several phases and
+      // exceed the 24KB EIP-170 bytecode limit; lift it for the in-process test network.
+      allowUnlimitedContractSize: true,
+    },
+    // Opt-in live network — only registered when RPC_URL is set in .env.
+    ...(RPC_URL
+      ? {
+          custom: {
+            type: "http",
+            url: RPC_URL,
+            accounts,
+          },
+        }
+      : {}),
+  },
 });

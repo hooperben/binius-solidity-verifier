@@ -1,0 +1,49 @@
+{
+  "_comment": "Combined-ZK-FRI Phase-A ground truth from one keccak --zk run (BINIUS_LOG_PHASEA). Relation order [trace(oidx1), precommit(oidx0), private(oidx2), mask(oidx3)]; sigmas in relation order. Masking: sum_prime_i = extrapolateLine(claim_i, sigma_i, gamma). Assert: evaluate_univariate(contributions, batchCoeff) == reducedEval, contribution_i = alpha_i*teval_i*padEq_i. NOTE: this dump circuit (examples/keccak) has trace n_i=12; the test-vector preimage circuit has trace n_i=10 — machinery is circuit-independent.",
+  "gamma": "0xf3d607369fda6496ae5bf5e0876e7744",
+  "sigmas": [
+    "0x35bce17d704451df2b5558947062b086",
+    "0xfa42d903a297de9c3da844dc6f5ae587",
+    "0xef1040a4c291235565e560db47dff07f",
+    "0x82f5de10de19b5f2b731d334dd919089"
+  ],
+  "claims": [
+    "0x7c0f1391ddf9c51b8e113575deedab02",
+    "0xb28416e538582fa824f9815648855cd0",
+    "0xcba21e578dfc38468da8f7445310377a",
+    "0x368ec9c0759b889bd0eae832d88aa729"
+  ],
+  "sumPrimes": [
+    "0x07b7017244463ad678f6d0a3231096f5",
+    "0x3bba6b38e27e8ecb0642842b4c46934a",
+    "0xee3fcef116a83fcf8f3398dfed5ef7ed",
+    "0x96681c1f513a86deced47bed259ad55e"
+  ],
+  "batchCoeff": "0x212fded2275109483317d4277899973f",
+  "reducedEval": "0x6a3a3133cf9392d6bd8b32ceab2e00ca",
+  "alphas_relOrder": [
+    "0x6ee8a660b07a72123b87a1c3f05cbf35",
+    "0x4c7c5d9634c63a24bcd3dfdc0df52bc0",
+    "0x31571a33932af6009a37a0199d030067",
+    "0xe072138c220c3726bb1cb7bbdbbcaecc"
+  ],
+  "tevals": [
+    "0x7c3b8148dc47af2e13b72415b34ad7a9",
+    "0x03eba9e933006a610ea652db268427cf",
+    "0xb76e7dcaab2ea2e972e10efeead7eb26",
+    "0xe9c4e4691cc8e6a58161536805efac2f"
+  ],
+  "padEqs": [
+    "0x9a5bb75e6e4bfe1a09ead08d62ffdef7",
+    "0xc2ade9b93137a62efa25420e9aaaf52f",
+    "0x00000000000000000000000000000001",
+    "0x847f049612f5aa1c13c4a11686b17975"
+  ],
+  "contributions": [
+    "0x4111550941fd6bae7ff2e1ff1fc5707b",
+    "0x50a26805726814eec189922c1115a55f",
+    "0x100d8df3f6950ead202b1a71e3d7c1e1",
+    "0xa5bd1aa99644c356d5960f03e6682421"
+  ],
+  "expected": "0x6a3a3133cf9392d6bd8b32ceab2e00ca"
+}

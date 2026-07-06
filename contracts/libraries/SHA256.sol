@@ -24,12 +24,141 @@ library SHA256 {
     bytes32 internal constant STD_IV =
         0x6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19;
 
-    /// @notice Compress one 64-byte block (`w0 || w1`) into `stateIn`.
+    /// @notice Compress one 64-byte block (`w0 || w1`) into `stateIn`. Yul core
+    ///         (~10× cheaper than the reference below; byte-exact — cross-checked in
+    ///         sha256 conformance tests and every Merkle test).
     /// @param stateIn the 256-bit chaining state (8 big-endian 32-bit words)
     /// @param w0      first 32 bytes of the message block
     /// @param w1      second 32 bytes of the message block
-    /// @return the updated 256-bit state (feed-forward added)
+    /// @return out the updated 256-bit state (feed-forward added)
     function compress(bytes32 stateIn, bytes32 w0, bytes32 w1)
+        internal
+        pure
+        returns (bytes32 out)
+    {
+        assembly ("memory-safe") {
+            let fmp := mload(0x40)
+            // K[0..63] packed big-endian, 8 words.
+            mstore(fmp, 0x428a2f9871374491b5c0fbcfe9b5dba53956c25b59f111f1923f82a4ab1c5ed5)
+            mstore(add(fmp, 32), 0xd807aa9812835b01243185be550c7dc372be5d7480deb1fe9bdc06a7c19bf174)
+            mstore(add(fmp, 64), 0xe49b69c1efbe47860fc19dc6240ca1cc2de92c6f4a7484aa5cb0a9dc76f988da)
+            mstore(add(fmp, 96), 0x983e5152a831c66db00327c8bf597fc7c6e00bf3d5a7914706ca635114292967)
+            mstore(add(fmp, 128), 0x27b70a852e1b21384d2c6dfc53380d13650a7354766a0abb81c2c92e92722c85)
+            mstore(add(fmp, 160), 0xa2bfe8a1a81a664bc24b8b70c76c51a3d192e819d6990624f40e3585106aa070)
+            mstore(add(fmp, 192), 0x19a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3)
+            mstore(add(fmp, 224), 0x748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2)
+            let wbase := add(fmp, 256) // W[64], one word each
+            // W[0..16) from the block.
+            for { let i := 0 } lt(i, 8) { i := add(i, 1) } {
+                mstore(add(wbase, shl(5, i)), and(shr(sub(224, shl(5, i)), w0), 0xffffffff))
+                mstore(
+                    add(wbase, shl(5, add(i, 8))),
+                    and(shr(sub(224, shl(5, i)), w1), 0xffffffff)
+                )
+            }
+            // Schedule extension.
+            for { let i := 16 } lt(i, 64) { i := add(i, 1) } {
+                let x := mload(add(wbase, shl(5, sub(i, 15))))
+                let s0 :=
+                    xor(
+                        xor(or(shr(7, x), shl(25, x)), or(shr(18, x), shl(14, x))),
+                        shr(3, x)
+                    )
+                x := mload(add(wbase, shl(5, sub(i, 2))))
+                let s1 :=
+                    xor(
+                        xor(or(shr(17, x), shl(15, x)), or(shr(19, x), shl(13, x))),
+                        shr(10, x)
+                    )
+                mstore(
+                    add(wbase, shl(5, i)),
+                    and(
+                        add(
+                            add(mload(add(wbase, shl(5, sub(i, 16)))), s0),
+                            add(mload(add(wbase, shl(5, sub(i, 7)))), s1)
+                        ),
+                        0xffffffff
+                    )
+                )
+            }
+            // Working variables. K is read via a moving 4-byte pointer and W via a
+            // moving word pointer to keep the round-loop stack shallow.
+            let M32 := 0xffffffff
+            let a := and(shr(224, stateIn), M32)
+            let b := and(shr(192, stateIn), M32)
+            let c := and(shr(160, stateIn), M32)
+            let d := and(shr(128, stateIn), M32)
+            let e := and(shr(96, stateIn), M32)
+            let f := and(shr(64, stateIn), M32)
+            let g := and(shr(32, stateIn), M32)
+            let h := and(stateIn, M32)
+            let kptr := fmp
+            let wptr := wbase
+            for { let end_ := add(wbase, 2048) } lt(wptr, end_) {} {
+                let t1 :=
+                    add(
+                        add(
+                            add(h, and(
+                                xor(
+                                    xor(or(shr(6, e), shl(26, e)), or(shr(11, e), shl(21, e))),
+                                    or(shr(25, e), shl(7, e))
+                                ),
+                                M32
+                            )),
+                            add(xor(and(e, f), and(not(e), g)), shr(224, mload(kptr)))
+                        ),
+                        mload(wptr)
+                    )
+                let t2 :=
+                    add(
+                        and(
+                            xor(
+                                xor(or(shr(2, a), shl(30, a)), or(shr(13, a), shl(19, a))),
+                                or(shr(22, a), shl(10, a))
+                            ),
+                            M32
+                        ),
+                        xor(xor(and(a, b), and(a, c)), and(b, c))
+                    )
+                h := g
+                g := f
+                f := e
+                e := and(add(d, t1), M32)
+                d := c
+                c := b
+                b := a
+                a := and(add(t1, t2), M32)
+                kptr := add(kptr, 4)
+                wptr := add(wptr, 32)
+            }
+            out :=
+                or(
+                    or(
+                        or(
+                            shl(224, and(add(a, shr(224, stateIn)), 0xffffffff)),
+                            shl(192, and(add(b, shr(192, stateIn)), 0xffffffff))
+                        ),
+                        or(
+                            shl(160, and(add(c, shr(160, stateIn)), 0xffffffff)),
+                            shl(128, and(add(d, shr(128, stateIn)), 0xffffffff))
+                        )
+                    ),
+                    or(
+                        or(
+                            shl(96, and(add(e, shr(96, stateIn)), 0xffffffff)),
+                            shl(64, and(add(f, shr(64, stateIn)), 0xffffffff))
+                        ),
+                        or(
+                            shl(32, and(add(g, shr(32, stateIn)), 0xffffffff)),
+                            and(add(h, stateIn), 0xffffffff)
+                        )
+                    )
+                )
+        }
+    }
+
+    /// @notice Reference Solidity implementation (kept for conformance cross-checks).
+    function compressRef(bytes32 stateIn, bytes32 w0, bytes32 w1)
         internal
         pure
         returns (bytes32)

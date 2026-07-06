@@ -4,16 +4,16 @@ import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import { network } from "hardhat";
 
-// E (consumption): Shift reduction. The 73 challenges (28 IntMul + 20 BitAnd +
+// E (consumption): Shift reduction. The 79 challenges (28 IntMul + 20 BitAnd +
 // 25 Shift) must match the ground-truth log [0..73], cursor advanced by the
 // Shift reads.
 
 describe("Shift reduction consumption (E)", () => {
-  it("samples 73 challenges through Shift matching the real verifier", async () => {
+  it("samples 79 challenges through Shift matching the real verifier", async () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const nz = JSON.parse(readFileSync(resolve(here, "vectors/nonzk.json"), "utf8"));
+    const nz = JSON.parse(readFileSync(resolve(here, "vectors/nonzk_fresh.json"), "utf8"));
     const cj = JSON.parse(
-      readFileSync(resolve(here, "vectors/nonzk_challenges.json"), "utf8"),
+      readFileSync(resolve(here, "vectors/nonzk_challenges_fresh.json"), "utf8"),
     );
 
     const logNAnd = 11;
@@ -31,8 +31,8 @@ describe("Shift reduction consumption (E)", () => {
       logWordCount,
     );
 
-    expect(chals.length).to.equal(73);
-    for (let i = 0; i < 73; i++) {
+    expect(chals.length).to.equal(79);
+    for (let i = 0; i < 79; i++) {
       expect(chals[i]).to.equal(BigInt(cj.challenges[i]), `challenge ${i}`);
     }
 

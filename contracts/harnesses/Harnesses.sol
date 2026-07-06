@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {SHA256} from "../libraries/SHA256.sol";
 import {GF128} from "../libraries/GF128.sol";
 import {MerkleVerify} from "../libraries/MerkleVerify.sol";
+import {FriFold} from "../libraries/FriFold.sol";
 import {Transcript} from "../libraries/Transcript.sol";
 import {Word} from "../libraries/Word.sol";
 import {Sumcheck} from "../libraries/Sumcheck.sol";
@@ -33,12 +34,24 @@ contract GF128Harness {
         return GF128.add(a, b);
     }
 
+    function mulRef(uint256 a, uint256 b) external pure returns (uint256) {
+        return GF128.mulRef(a, b);
+    }
+
     function mul(uint256 a, uint256 b) external pure returns (uint256) {
         return GF128.mul(a, b);
     }
 
     function sqr(uint256 a) external pure returns (uint256) {
         return GF128.sqr(a);
+    }
+
+    function extrapolateLine(uint256 x0, uint256 x1, uint256 z) external pure returns (uint256) {
+        return GF128.extrapolateLine(x0, x1, z);
+    }
+
+    function foldPair(uint256 u, uint256 v, uint256 t, uint256 r) external pure returns (uint256) {
+        return GF128.foldPair(u, v, t, r);
     }
 
     function inv(uint256 a) external pure returns (uint256) {
@@ -284,6 +297,128 @@ contract IntMulHarness {
         endPos = t.pos;
     }
 
+    /// Full ZK consumption: inner + Spartan (C1) + combined ZK FRI (C2). Returns
+    /// all 151 challenges + the cursor BEFORE the FRI decommitment stream. The
+    /// decommitment (Merkle query openings + terminal) is non-observed; skip to end.
+    /// (docs/ZK_VERIFIER_SPEC §C2; commit digests at mlecheck std rounds 0,3,6.)
+    function runZkFull(
+        uint64[] calldata publicWords,
+        bytes calldata proof,
+        uint256 logNAnd,
+        uint256 logWordCount,
+        uint256 logMul
+    ) external pure returns (uint256[] memory chals, uint256 cursorBeforeDecommit) {
+        Transcript.State memory t = Transcript.init();
+        Transcript.readDigest(t, proof); // precommit
+        Transcript.observe(t, _encodePublic(publicWords));
+        Transcript.readDigest(t, proof); // trace root
+        uint256[] memory im = IntMul.consume(t, proof);
+        uint256[] memory ba = BitAnd.consume(t, proof, logNAnd);
+        uint256[] memory sh = Shift.consume(t, proof, logWordCount);
+        uint256[] memory rs = RingSwitch.consume(t, proof);
+        Transcript.readScalar(t, proof); // deferred claim
+
+        chals = new uint256[](im.length + ba.length + sh.length + rs.length + 2 * logMul + 2 + 36);
+        uint256 k = 0;
+        for (uint256 i = 0; i < im.length; i++) chals[k++] = im[i];
+        for (uint256 i = 0; i < ba.length; i++) chals[k++] = ba[i];
+        for (uint256 i = 0; i < sh.length; i++) chals[k++] = sh[i];
+        for (uint256 i = 0; i < rs.length; i++) chals[k++] = rs[i];
+
+        // --- C1: outer Spartan ---
+        Transcript.readDigest(t, proof); // private
+        Transcript.readDigest(t, proof); // mask
+        for (uint256 i = 0; i < logMul; i++) chals[k++] = Transcript.sampleScalar(t);
+        Transcript.readScalar(t, proof); // mask_eval
+        chals[k++] = Transcript.sampleScalar(t); // batch_challenge
+        for (uint256 i = 0; i < logMul; i++) {
+            Transcript.readScalar(t, proof);
+            Transcript.readScalar(t, proof);
+            chals[k++] = Transcript.sampleScalar(t);
+        }
+        Transcript.readScalar(t, proof); // mask_eval_out
+        Transcript.readScalar(t, proof); // a
+        Transcript.readScalar(t, proof); // b
+        Transcript.readScalar(t, proof); // c
+        chals[k++] = Transcript.sampleScalar(t); // lambda
+        Transcript.readScalar(t, proof); // precommit_claim
+
+        // --- C2: combined ZK FRI (verify_batch_zk_basefold), max_n=16 ---
+        for (uint256 i = 0; i < 4; i++) Transcript.readScalar(t, proof); // sigma_i
+        chals[k++] = Transcript.sampleScalar(t); // gamma
+        chals[k++] = Transcript.sampleScalar(t); // batch_coeff
+        for (uint256 i = 0; i < 16; i++) {
+            Transcript.readScalar(t, proof);
+            Transcript.readScalar(t, proof);
+            chals[k++] = Transcript.sampleScalar(t); // Phase-A sumcheck round
+        }
+        for (uint256 i = 0; i < 4; i++) Transcript.readScalar(t, proof); // alpha_i
+        chals[k++] = Transcript.sampleScalar(t); // outer_challenge 0
+        chals[k++] = Transcript.sampleScalar(t); // outer_challenge 1
+        // mlecheck std rounds: read_vec(1) + [commit digest at i in {0,3,6}] + sample.
+        for (uint256 i = 0; i < 16; i++) {
+            Transcript.readScalar(t, proof);
+            if (i == 0 || i == 3 || i == 6) Transcript.readDigest(t, proof);
+            chals[k++] = Transcript.sampleScalar(t);
+        }
+
+        cursorBeforeDecommit = t.pos;
+    }
+
+    /// Structured walk, returning the 232 FS-sampled query indices (for
+    /// validating the sampler against ground truth).
+    function runZkSampleIndices(
+        uint64[] calldata publicWords,
+        bytes calldata proof,
+        uint256 logNAnd,
+        uint256 logWordCount,
+        uint256 logMul
+    ) external pure returns (uint256[] memory idxs) {
+        Transcript.State memory t = Transcript.init();
+        Transcript.readDigest(t, proof);
+        Transcript.observe(t, _encodePublic(publicWords));
+        Transcript.readDigest(t, proof);
+        IntMul.consume(t, proof);
+        BitAnd.consume(t, proof, logNAnd);
+        Shift.consume(t, proof, logWordCount);
+        RingSwitch.consume(t, proof);
+        Transcript.readScalar(t, proof);
+        Transcript.readDigest(t, proof);
+        Transcript.readDigest(t, proof);
+        for (uint256 i = 0; i < logMul; i++) Transcript.sampleScalar(t);
+        Transcript.readScalar(t, proof);
+        Transcript.sampleScalar(t);
+        for (uint256 i = 0; i < logMul; i++) {
+            Transcript.readScalar(t, proof);
+            Transcript.readScalar(t, proof);
+            Transcript.sampleScalar(t);
+        }
+        Transcript.readScalar(t, proof);
+        Transcript.readScalar(t, proof);
+        Transcript.readScalar(t, proof);
+        Transcript.readScalar(t, proof);
+        Transcript.sampleScalar(t);
+        Transcript.readScalar(t, proof);
+        for (uint256 i = 0; i < 4; i++) Transcript.readScalar(t, proof);
+        Transcript.sampleScalar(t);
+        Transcript.sampleScalar(t);
+        for (uint256 i = 0; i < 16; i++) {
+            Transcript.readScalar(t, proof);
+            Transcript.readScalar(t, proof);
+            Transcript.sampleScalar(t);
+        }
+        for (uint256 i = 0; i < 4; i++) Transcript.readScalar(t, proof);
+        Transcript.sampleScalar(t);
+        Transcript.sampleScalar(t);
+        for (uint256 i = 0; i < 16; i++) {
+            Transcript.readScalar(t, proof);
+            if (i == 0 || i == 3 || i == 6) Transcript.readDigest(t, proof);
+            Transcript.sampleScalar(t);
+        }
+        idxs = new uint256[](232);
+        for (uint256 q = 0; q < 232; q++) idxs[q] = Transcript.sampleBits(t, 17);
+    }
+
     function _encodePublic(uint64[] calldata pub) internal pure returns (bytes memory out) {
         out = new bytes(pub.length * 8);
         for (uint256 i = 0; i < pub.length; i++) {
@@ -292,6 +427,109 @@ contract IntMulHarness {
                 out[i * 8 + b] = bytes1(uint8(wv >> (8 * b)));
             }
         }
+    }
+}
+
+contract FriFoldHarness {
+    /// Codeword claim_0: combine the 4 oracles' Merkle-verified cosets into the initial
+    /// FRI claim. Each oracle's coset (2 values) tensor-folds at its challenge
+    /// (extrapolateLine), then combines by the outer-challenge eq tensor:
+    /// combined = Σ_i extrapolateLine(coset_i0, coset_i1, oc_i) · eqTensor(outer)[i].
+    function claim0(uint256[8] calldata cosets, uint256[4] calldata oc, uint256[2] calldata outer)
+        external
+        pure
+        returns (uint256 combined, uint256[4] memory tensor, uint256[4] memory folded)
+    {
+        uint256 one = 1;
+        uint256 a0 = GF128.add(one, outer[0]); // 1 - c0
+        uint256 a1 = GF128.add(one, outer[1]); // 1 - c1
+        tensor[0] = GF128.mul(a0, a1);
+        tensor[1] = GF128.mul(outer[0], a1);
+        tensor[2] = GF128.mul(a0, outer[1]);
+        tensor[3] = GF128.mul(outer[0], outer[1]);
+        for (uint256 i = 0; i < 4; i++) {
+            folded[i] = GF128.extrapolateLine(cosets[2 * i], cosets[2 * i + 1], oc[i]);
+            combined = GF128.add(combined, GF128.mul(folded[i], tensor[i]));
+        }
+    }
+
+    function twiddle(uint256[] calldata basis, uint256 layer, uint256 blk)
+        external
+        pure
+        returns (uint256)
+    {
+        uint256[] memory b = basis;
+        return FriFold.twiddle(b, layer, blk);
+    }
+
+    function foldChunk(
+        uint256[] calldata values,
+        uint256[] calldata challenges,
+        uint256[] calldata basis,
+        uint256 logLen,
+        uint256 chunkIndex
+    ) external pure returns (uint256) {
+        uint256[] memory v = values;
+        uint256[] memory c = challenges;
+        uint256[] memory b = basis;
+        return FriFold.foldChunk(v, c, b, logLen, chunkIndex);
+    }
+
+    /// ⭐ CAPSTONE: thread a single FRI query end-to-end through the full fold chain,
+    /// enforcing claim-consistency at every hop (reverts on any mismatch). Mirrors the
+    /// upstream reduce_queries walk for one query:
+    ///   1. claim_0 = Σ_i extrapolateLine(coset_i0, coset_i1, γ) · eqTensor(outer)[i]
+    ///      (γ = challenges[0], the shared codeword-oracle fold challenge for all 4 oracles).
+    ///   2. require claim_0 == fold0[index & 7]; claim_1 = foldChunk(fold0, f0chals, 17, index>>3).
+    ///   3. require claim_1 == fold1[(index>>3) & 7]; claim_2 = foldChunk(fold1, f1chals, 14, index>>6).
+    /// Returns claim_2 + the terminal index (index>>6); the caller checks
+    /// claim_2 == terminate_codeword[termIndex]. Self-validating: any tampered coset,
+    /// challenge, or index breaks a consistency check and reverts.
+    function verifyQueryChain(
+        uint256[8] calldata cosets, // 4 oracle cosets ×2 values
+        uint256 gamma,
+        uint256[2] calldata outer,
+        uint256[8] calldata fold0,
+        uint256[3] calldata fold0Chals,
+        uint256[8] calldata fold1,
+        uint256[3] calldata fold1Chals,
+        uint256 index,
+        uint256[] calldata twtab
+    ) external pure returns (uint256 claim2, uint256 termIndex) {
+        // 1. Codeword combine → claim_0.
+        uint256 one = 1;
+        uint256 a0 = GF128.add(one, outer[0]);
+        uint256 a1 = GF128.add(one, outer[1]);
+        uint256[4] memory tensor;
+        tensor[0] = GF128.mul(a0, a1);
+        tensor[1] = GF128.mul(outer[0], a1);
+        tensor[2] = GF128.mul(a0, outer[1]);
+        tensor[3] = GF128.mul(outer[0], outer[1]);
+        uint256 claim0;
+        for (uint256 i = 0; i < 4; i++) {
+            uint256 folded = GF128.extrapolateLine(cosets[2 * i], cosets[2 * i + 1], gamma);
+            claim0 = GF128.add(claim0, GF128.mul(folded, tensor[i]));
+        }
+
+        // 2. fold0: consistency then reduce.
+        require(claim0 == fold0[index & 7], "fold0 consistency");
+        uint256[] memory tt = twtab;
+        uint256 claim1 = FriFold.foldChunk(_copy8(fold0), _copy3(fold0Chals), tt, 17, index >> 3);
+
+        // 3. fold1: consistency then reduce.
+        require(claim1 == fold1[(index >> 3) & 7], "fold1 consistency");
+        claim2 = FriFold.foldChunk(_copy8(fold1), _copy3(fold1Chals), tt, 14, index >> 6);
+        termIndex = index >> 6;
+    }
+
+    function _copy8(uint256[8] calldata src) internal pure returns (uint256[] memory dst) {
+        dst = new uint256[](8);
+        for (uint256 i = 0; i < 8; i++) dst[i] = src[i];
+    }
+
+    function _copy3(uint256[3] calldata src) internal pure returns (uint256[] memory dst) {
+        dst = new uint256[](3);
+        for (uint256 i = 0; i < 3; i++) dst[i] = src[i];
     }
 }
 
